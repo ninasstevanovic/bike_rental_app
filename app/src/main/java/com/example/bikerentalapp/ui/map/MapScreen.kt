@@ -15,76 +15,97 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import com.example.bikerentalapp.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Person
+import com.example.bikerentalapp.data.model.Rental
 
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
     viewModel: MapViewModel,
+    activeRental: Rental?,
     onBikeSelected: (String) -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    onOpenActiveRental: () -> Unit
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-
-        // MAPA
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                val conf = Configuration.getInstance()
-                conf.load(context, PreferenceManager.getDefaultSharedPreferences(context))
-                conf.userAgentValue = context.packageName
-
-                MapView(context).apply {
-                    setMultiTouchControls(true)
-                    controller.setZoom(15.0)
-                    controller.setCenter(GeoPoint(44.7866, 20.4489))
-
-                    // Parking mesta
-                    viewModel.parkings.forEach { parking ->
-                        val marker = Marker(this)
-                        marker.position = GeoPoint(parking.latitude, parking.longitude)
-                        marker.title = "Parking ${parking.id}"
-                        marker.icon = ContextCompat.getDrawable(context, R.drawable.parking2)
-
-                        overlays.add(marker)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Bike Rental") },
+                actions = {
+                    IconButton(onClick = onOpenHistory) {
+                        Icon(Icons.Default.History, contentDescription = "History")
                     }
+                    IconButton(onClick = onOpenProfile) {
+                        Icon(Icons.Default.Person, contentDescription = "Profile")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
 
-                    // Bicikli
-                    viewModel.bikes.forEach { bike ->
-                        val marker = Marker(this)
-                        marker.position = GeoPoint(bike.latitude, bike.longitude)
-                        marker.title =
-                            "Bike ${bike.id}\n${bike.type}\n${bike.pricePerHour} RSD/h"
-                        marker.icon = ContextCompat.getDrawable(context, R.drawable.bike)
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    val conf = Configuration.getInstance()
+                    conf.load(context, PreferenceManager.getDefaultSharedPreferences(context))
+                    conf.userAgentValue = context.packageName
 
-                        marker.setOnMarkerClickListener { _, _ ->
-                            onBikeSelected(bike.id)
-                            true
+                    MapView(context).apply {
+                        setMultiTouchControls(true)
+                        controller.setZoom(15.0)
+                        controller.setCenter(GeoPoint(44.7866, 20.4489))
+
+                        // Parking first
+                        viewModel.parkings.forEach { parking ->
+                            Marker(this).apply {
+                                position = GeoPoint(parking.latitude, parking.longitude)
+                                title = "Parking ${parking.id}"
+                                icon = ContextCompat.getDrawable(context, R.drawable.parking2)
+                                overlays.add(this)
+                            }
                         }
 
-                        overlays.add(marker)
+                        // Bikes after (above)
+                        viewModel.bikes.forEach { bike ->
+                            Marker(this).apply {
+                                position = GeoPoint(bike.latitude, bike.longitude)
+                                title = "Bike ${bike.id}\n${bike.type}\n${bike.pricePerHour} RSD/h"
+                                icon = ContextCompat.getDrawable(context, R.drawable.bike)
+                                setOnMarkerClickListener { _, _ ->
+                                    onBikeSelected(bike.id); true
+                                }
+                                overlays.add(this)
+                            }
+                        }
+                    }
+                }
+            )
+
+            // ✅ Active rental mini card
+            if (activeRental != null) {
+                ElevatedCard(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp),
+                    onClick = onOpenActiveRental
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Active rental", style = MaterialTheme.typography.titleMedium)
+                        Text("Bike: ${activeRental.bikeId}")
+                        Text("Tap to view details")
                     }
                 }
             }
-        )
-
-        // DUGME PREKO MAPE
-        Button(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(16.dp),
-            onClick = { onOpenHistory() }
-        ) {
-            Text("Rental history")
-        }
-
-        Button(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(16.dp),
-            onClick = { onOpenProfile() }
-        ) {
-            Text("Profile")
         }
     }
 }
+

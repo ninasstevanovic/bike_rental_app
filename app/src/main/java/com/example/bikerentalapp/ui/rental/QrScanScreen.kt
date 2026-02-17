@@ -6,11 +6,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.launch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -18,7 +16,10 @@ import com.example.bikerentalapp.ui.components.CustomSnackbar
 import com.example.bikerentalapp.utils.qr.QrScanner
 import com.example.bikerentalapp.viewmodel.RentalViewModel
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QrScanScreen(
     expectedBikeId: String,
@@ -37,7 +38,7 @@ fun QrScanScreen(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
         if (bitmap == null) {
-            status = "Camera returned no image. Try again."
+            status = "Error: Camera returned no image."
             return@rememberLauncherForActivityResult
         }
 
@@ -48,57 +49,63 @@ fun QrScanScreen(
         QrScanner.scanQrFromBitmap(bitmap) { scanned ->
             isProcessing = false
 
-            if (scanned.isNullOrBlank()) {
-                status = "QR not detected. Move closer / increase light and try again."
-                return@scanQrFromBitmap
-            }
-
-            if (scanned != expectedBikeId) {
-                status = "Wrong QR.\nScanned: $scanned\nExpected: $expectedBikeId"
-                return@scanQrFromBitmap
-            }
-
-            val ok = rentalViewModel.startRentalFromQr(scanned)
-            if (ok) {
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        message = "Rental started successfully"
-                    )
-                    onRentalStarted()
+            when {
+                scanned.isNullOrBlank() -> status = "Error: QR not detected. Try again."
+                scanned != expectedBikeId -> status = "Error: Wrong QR (scanned $scanned)"
+                else -> {
+                    val ok = rentalViewModel.startRentalFromQr(scanned)
+                    if (ok) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                message = "Success: Rental started",
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                        onRentalStarted()
+                    } else {
+                        status = rentalViewModel.startError.value ?: "Error: Cannot start rental."
+                    }
                 }
-            } else {
-                status = rentalViewModel.startError.value ?: "Cannot start rental."
             }
         }
     }
 
     Scaffold(
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                snackbar = { data ->
-                    CustomSnackbar(data)
+        topBar = {
+            TopAppBar(
+                title = { Text("Scan QR") },
+                navigationIcon = {
+                    IconButton(onClick = onBack, enabled = !isProcessing) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
                 }
             )
+        },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState, snackbar = { CustomSnackbar(it) })
         }
-    ){ padding ->
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Scan QR for bike: $expectedBikeId",
-                style = MaterialTheme.typography.titleLarge
-            )
+            ElevatedCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Expected bike: $expectedBikeId", style = MaterialTheme.typography.titleMedium)
+                    Text("Tap the button below to open the camera and scan the QR code.")
+                }
+            }
 
             if (isProcessing) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
             Button(
+                modifier = Modifier.fillMaxWidth(),
                 onClick = { cameraLauncher.launch() },
                 enabled = !isProcessing
             ) {
@@ -106,24 +113,29 @@ fun QrScanScreen(
             }
 
             captured.value?.let { img ->
-                Image(
-                    bitmap = img.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(280.dp)
-                        .clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop
-                )
+                ElevatedCard {
+                    Image(
+                        bitmap = img.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp),
+                        contentScale = ContentScale.Crop
+                    )
+                }
             }
 
-            status?.let { Text(it) }
-
-            OutlinedButton(onClick = onBack, enabled = !isProcessing) {
-                Text("Back")
+            status?.let { msg ->
+                ElevatedCard {
+                    Text(
+                        text = msg,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
             }
         }
     }
 }
+
 
 

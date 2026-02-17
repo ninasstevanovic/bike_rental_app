@@ -1,107 +1,77 @@
-package com.example.bikerentalapp.ui.rental
-
-import android.graphics.Bitmap
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.launch
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.bikerentalapp.utils.qr.QrScanner.scanQrFromBitmap
-import com.example.bikerentalapp.viewmodel.RentalViewModel
-import androidx.compose.runtime.collectAsState
-
-@Composable
-fun StartRentalScreen(
-    onRentalStartedNavigate: () -> Unit = {},
-    viewModel: RentalViewModel = viewModel()
-) {
-    val activeRental = viewModel.activeRental.collectAsState().value
-    val startError = viewModel.startError.collectAsState().value
-
-    // ako je rental startovan, idi na active ekran
-    if (activeRental != null) {
-        onRentalStartedNavigate()
-    }
-
-    val capturedImage = remember { mutableStateOf<Bitmap?>(null) }
-    val scanResult = remember { mutableStateOf<String?>(null) }
-    val error = remember { mutableStateOf<String?>(null) }
-
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        bitmap?.let {
-            capturedImage.value = it
-            error.value = null
-            scanResult.value = null
-
-            // probaj da pročitaš QR iz slike
-            scanQrFromBitmap(it) { value ->
-                if (value.isNullOrBlank()) {
-//                    startError?.let { Text(it) }
-                    error.value = "Nije pronađen QR kod. Probaj ponovo ili unesi ID ručno."
-                } else {
-                    viewModel.startRentalFromQr(value)                }
-            }
-        }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Button(onClick = { cameraLauncher.launch() }) {
-            Text("Skeniraj QR (kamera)")
-        }
-
-        capturedImage.value?.let { image ->
-            Image(
-                bitmap = image.asImageBitmap(),
-                contentDescription = "Captured Image",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(320.dp)
-                    .clip(RoundedCornerShape(16.dp)),
-                contentScale = ContentScale.Crop
-            )
-        }
-
-        scanResult.value?.let { qr ->
-            Text("QR rezultat: $qr")
-            Button(onClick = {
-                val ok = viewModel.startRentalFromQr(qr)
-                if (ok) onRentalStartedNavigate()
-            }) {
-                Text("Započni iznajmljivanje")
-            }
-        }
-
-        error.value?.let { msg ->
-            Text(msg)
-            Button(onClick = {
-                val ok = viewModel.startRentalFromQr("BIKE-001")
-                if (ok) onRentalStartedNavigate()
-            }) {
-                Text("Simuliraj (BIKE-001)")
-            }
-        }
-    }
-}
+//package com.example.bikerentalapp.ui.rental
+//
+//import androidx.compose.foundation.layout.Arrangement
+//import androidx.compose.foundation.layout.Column
+//import androidx.compose.foundation.layout.Spacer
+//import androidx.compose.foundation.layout.WindowInsets
+//import androidx.compose.foundation.layout.fillMaxSize
+//import androidx.compose.foundation.layout.fillMaxWidth
+//import androidx.compose.foundation.layout.height
+//import androidx.compose.foundation.layout.padding
+//import androidx.compose.foundation.layout.safeDrawing
+//import androidx.compose.foundation.layout.windowInsetsPadding
+//import androidx.compose.material.icons.Icons
+//import androidx.compose.material.icons.filled.ArrowBack
+//import androidx.compose.runtime.Composable
+//import androidx.compose.ui.Modifier
+//import androidx.compose.material3.Button
+//import androidx.compose.material3.ElevatedCard
+//import androidx.compose.material3.ExperimentalMaterial3Api
+//import androidx.compose.material3.Icon
+//import androidx.compose.material3.IconButton
+//import androidx.compose.material3.MaterialTheme
+//import androidx.compose.material3.Scaffold
+//import androidx.compose.material3.Text
+//import androidx.compose.material3.TopAppBar
+//import androidx.compose.ui.unit.dp
+//
+//@OptIn(ExperimentalMaterial3Api::class)
+//@Composable
+//fun StartRentalScreen(
+//    onBack: () -> Unit,
+//    onOpenScanner: () -> Unit
+//) {
+//    Scaffold(
+//        topBar = {
+//            TopAppBar(
+//                title = { Text("Start rental") },
+//                navigationIcon = {
+//                    IconButton(onClick = onBack) {
+//                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+//                    }
+//                }
+//            )
+//        }
+//    ) { padding ->
+//        Column(
+//            modifier = Modifier
+//                .fillMaxSize()
+//                .padding(padding)
+//                .windowInsetsPadding(WindowInsets.safeDrawing)
+//                .padding(16.dp),
+//            verticalArrangement = Arrangement.spacedBy(12.dp)
+//        ) {
+//            Text(
+//                "Scan the QR code on the bike to start renting.",
+//                style = MaterialTheme.typography.bodyLarge
+//            )
+//
+//            ElevatedCard {
+//                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+//                    Text("Tip", style = MaterialTheme.typography.titleMedium)
+//                    Text("Make sure the QR is well-lit and centered in the camera.")
+//                }
+//            }
+//
+//            Spacer(Modifier.height(8.dp))
+//
+//            Button(
+//                modifier = Modifier.fillMaxWidth(),
+//                onClick = onOpenScanner
+//            ) {
+//                Text("Open QR scanner")
+//            }
+//        }
+//    }
+//}
+//

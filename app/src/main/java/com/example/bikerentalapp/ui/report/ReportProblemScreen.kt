@@ -2,16 +2,15 @@ package com.example.bikerentalapp.ui.report
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -22,12 +21,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.bikerentalapp.data.model.ProblemReport
 import com.example.bikerentalapp.data.repository.ProblemRepository
 import com.example.bikerentalapp.ui.components.CustomSnackbar
+import com.example.bikerentalapp.utils.saveBitmapToCache
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TopAppBar
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportProblemScreen(
     bikeId: String,
@@ -36,34 +51,52 @@ fun ReportProblemScreen(
 ) {
     var description by remember { mutableStateOf("") }
     var imageUri by remember { mutableStateOf<String?>(null) }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
 
-    val pickImageLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        imageUri = uri?.toString()
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            val uri = saveBitmapToCache(context, bitmap)
+            imageUri = uri.toString()
+        }
     }
 
     Scaffold(
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                snackbar = { data ->
-                    CustomSnackbar(data)
+        topBar = {
+            TopAppBar(
+                title = { Text("Report problem") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
                 }
             )
+        },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState, snackbar = { CustomSnackbar(it) })
         }
-    )
-    { padding ->
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Report problem for $bikeId", style = MaterialTheme.typography.titleLarge)
+            ElevatedCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Bike: $bikeId", style = MaterialTheme.typography.titleMedium)
+                    Text("Describe the issue and optionally add a photo.")
+                }
+            }
 
             OutlinedTextField(
                 value = description,
@@ -73,13 +106,19 @@ fun ReportProblemScreen(
                 minLines = 3
             )
 
-            Button(onClick = { pickImageLauncher.launch("image/*") }) {
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { cameraLauncher.launch() }
+            ) {
                 Text(if (imageUri == null) "Add photo" else "Change photo")
             }
 
             Button(
+                modifier = Modifier.fillMaxWidth(),
                 enabled = description.isNotBlank(),
                 onClick = {
+                    keyboard?.hide()
+
                     ProblemRepository.add(
                         ProblemReport(
                             id = "PR-${System.currentTimeMillis()}",
@@ -88,21 +127,19 @@ fun ReportProblemScreen(
                             imageUri = imageUri
                         )
                     )
+
                     scope.launch {
                         snackbarHostState.showSnackbar(
-                            message = "Problem submitted"
+                            message = "Success: Problem submitted",
+                            duration = SnackbarDuration.Short
                         )
                         onSubmitted()
                     }
-
                 }
-            ) {
-                Text("Submit")
-            }
-
-            OutlinedButton(onClick = onBack) { Text("Back") }
+            ) { Text("Submit") }
         }
     }
 }
+
 
 

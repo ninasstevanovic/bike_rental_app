@@ -2,25 +2,30 @@ package com.example.bikerentalapp.ui.rental
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.bikerentalapp.data.model.Parking
 import com.example.bikerentalapp.ui.components.CustomSnackbar
+import com.example.bikerentalapp.utils.saveBitmapToCache
 import com.example.bikerentalapp.viewmodel.MapViewModel
 import com.example.bikerentalapp.viewmodel.RentalViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActiveRentalScreen(
     viewModel: RentalViewModel,
     mapViewModel: MapViewModel,
     onFinish: () -> Unit,
-    onReportProblem: (String) -> Unit
+    onReportProblem: (String) -> Unit,
+    onBackToMap: () -> Unit,
+    onViewParkingOnMap: (String) -> Unit
 ) {
     val rental by viewModel.activeRental.collectAsState()
     var elapsedTime by remember { mutableStateOf(0L) }
@@ -33,10 +38,14 @@ fun ActiveRentalScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        imageUri = uri?.toString()
+    val context = LocalContext.current
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            val uri = saveBitmapToCache(context, bitmap)
+            imageUri = uri.toString()
+        }
     }
 
     LaunchedEffect(rental) {
@@ -47,16 +56,18 @@ fun ActiveRentalScreen(
     }
 
     Scaffold(
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                snackbar = { data ->
-                    CustomSnackbar(data)
+        topBar = {
+            TopAppBar(
+                title = { Text("Active rental") },
+                actions = {
+                    TextButton(onClick = onBackToMap) { Text("Map") }
                 }
             )
+        },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState, snackbar = { CustomSnackbar(it) })
         }
     ) { padding ->
-
         rental?.let {
             val hours = elapsedTime / 3_600_000.0
             val price = hours * it.pricePerHour
@@ -65,80 +76,84 @@ fun ActiveRentalScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Active rental", style = MaterialTheme.typography.headlineMedium)
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text("Bike ID: ${it.bikeId}")
-                Text("Time: ${elapsedTime / 1000} seconds")
-                Text("Price: ${"%.2f".format(price)} RSD")
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // ✅ Parking selection
-                Text("Return to parking:")
-                Box {
-                    OutlinedButton(onClick = { dropdownExpanded = true }) {
-                        Text(selectedParking?.id ?: "Select parking")
+                ElevatedCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Bike: ${it.bikeId}", style = MaterialTheme.typography.titleLarge)
+                        Text("Time: ${elapsedTime / 1000} sec")
+                        Text("Price: ${"%.2f".format(price)} RSD")
                     }
-                    DropdownMenu(
-                        expanded = dropdownExpanded,
-                        onDismissRequest = { dropdownExpanded = false }
-                    ) {
-                        parkings.forEach { p ->
-                            DropdownMenuItem(
-                                text = { Text("${p.id} (${p.latitude}, ${p.longitude})") },
-                                onClick = {
-                                    selectedParking = p
-                                    dropdownExpanded = false
-                                }
-                            )
+                }
+
+                ElevatedCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Return to parking", style = MaterialTheme.typography.titleMedium)
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { dropdownExpanded = true }) {
+                                Text(selectedParking?.id ?: "Select parking")
+                            }
+                            TextButton(
+                                enabled = selectedParking != null,
+                                onClick = { onViewParkingOnMap(selectedParking!!.id) }
+                            ) { Text("View on map") }
+                        }
+
+                        DropdownMenu(
+                            expanded = dropdownExpanded,
+                            onDismissRequest = { dropdownExpanded = false }
+                        ) {
+                            parkings.forEach { p ->
+                                DropdownMenuItem(
+                                    text = { Text("${p.id} (${p.latitude}, ${p.longitude})") },
+                                    onClick = {
+                                        selectedParking = p
+                                        dropdownExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Button(onClick = { launcher.launch("image/*") }) {
-                    Text("Take bike photo")
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { cameraLauncher.launch() }
+                ) {
+                    Text(if (imageUri == null) "Take bike photo" else "Retake photo")
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = { onReportProblem(it.bikeId) }
-                ) {
-                    Text("Report a problem")
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
+                ) { Text("Report a problem") }
 
                 Button(
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = imageUri != null && selectedParking != null,
                     onClick = {
                         val ok = viewModel.endRental(selectedParking!!, imageUri)
-                        if (ok) {
-                            scope.launch {
+                        scope.launch {
+                            if (ok) {
                                 snackbarHostState.showSnackbar(
-                                    message = "Rental finished successfully"
+                                    message = "Success: Rental finished",
+                                    duration = SnackbarDuration.Short
                                 )
                                 onFinish()
-                            }
-                        } else {
-                            scope.launch {
+                            } else {
                                 snackbarHostState.showSnackbar(
-                                    viewModel.startError.value ?: "Cannot finish rental"
+                                    message = "Error: Cannot finish rental",
+                                    duration = SnackbarDuration.Short
                                 )
                             }
                         }
                     }
-                ) {
-                    Text("Finish rental")
-                }
+                ) { Text("Finish rental") }
             }
         }
     }
 }
+
