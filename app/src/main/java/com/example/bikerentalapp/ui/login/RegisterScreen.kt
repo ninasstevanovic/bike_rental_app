@@ -29,12 +29,14 @@ fun RegisterScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    val isLoading by viewModel.isLoading.collectAsState()
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Create account") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = !isLoading) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
                 }
@@ -56,31 +58,84 @@ fun RegisterScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedTextField(username, { username = it }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
-                    OutlinedTextField(firstName, { firstName = it }, label = { Text("First name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text("Username") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !isLoading
+                    )
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        enabled = !isLoading
+                    )
+
+                    OutlinedTextField(
+                        value = firstName,
+                        onValueChange = { firstName = it },
+                        label = { Text("First name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !isLoading
+                    )
+
+                    OutlinedTextField(
+                        value = lastName,
+                        onValueChange = { lastName = it },
+                        label = { Text("Last name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !isLoading
+                    )
+
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = { Text("Phone") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !isLoading
+                    )
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !isLoading
+                    )
+
+                    if (isLoading) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
 
                     Button(
                         modifier = Modifier.fillMaxWidth(),
+                        enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
                         onClick = {
-                            val success = viewModel.register(username, password, firstName, lastName, phone, email)
-                            if (success) {
+                            viewModel.register(
+                                username = username.trim(),
+                                password = password,
+                                firstName = firstName.trim(),
+                                lastName = lastName.trim(),
+                                phone = phone.trim(),
+                                email = email.trim()
+                            ) { ok, err ->
                                 scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        "Success: Account created",
-                                        duration = SnackbarDuration.Short
-                                    )
-                                }
-                                onRegisterSuccess()
-                            } else {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        "Error: Username already exists",
-                                        duration = SnackbarDuration.Short
-                                    )
+                                    if (ok) {
+                                        snackbarHostState.showSnackbar("Success: Account created")
+                                        onRegisterSuccess()
+                                    } else {
+                                        snackbarHostState.showSnackbar("Error: ${err ?: "Register failed"}")
+                                    }
                                 }
                             }
                         }
@@ -90,4 +145,3 @@ fun RegisterScreen(
         }
     }
 }
-

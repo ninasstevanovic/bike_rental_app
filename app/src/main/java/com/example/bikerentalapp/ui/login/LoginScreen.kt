@@ -9,7 +9,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.bikerentalapp.ui.components.CustomSnackbar
 import com.example.bikerentalapp.viewmodel.AuthViewModel
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -22,7 +21,26 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+
+    val isLoggedIn by viewModel.isLoggedIn.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
+
+    // ✅ kad login uspe, navigiraj (jednom)
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn) {
+            snackbarHostState.showSnackbar("Success: Logged in", duration = SnackbarDuration.Short)
+            onLoginSuccess()
+        }
+    }
+
+    // ✅ kad se pojavi greška, pokaži snackbar
+    LaunchedEffect(errorMessage) {
+        if (!errorMessage.isNullOrBlank()) {
+            snackbarHostState.showSnackbar("Error: $errorMessage", duration = SnackbarDuration.Short)
+            viewModel.clearError()
+        }
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Bike Rental") }) },
@@ -49,7 +67,8 @@ fun LoginScreen(
                         onValueChange = { username = it },
                         label = { Text("Username") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        enabled = !isLoading
                     )
 
                     OutlinedTextField(
@@ -58,34 +77,30 @@ fun LoginScreen(
                         label = { Text("Password") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
+                        visualTransformation = PasswordVisualTransformation(),
+                        enabled = !isLoading
                     )
 
                     Button(
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            viewModel.login(username, password)
-                            if (viewModel.isLoggedIn.value) {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        "Success: Logged in",
-                                        duration = SnackbarDuration.Short
-                                    )
-                                }
-                                onLoginSuccess()
-                            } else {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        "Error: Invalid credentials",
-                                        duration = SnackbarDuration.Short
-                                    )
-                                }
-                            }
+                        enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
+                        onClick = { viewModel.login(username.trim(), password) }
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Signing in...")
+                        } else {
+                            Text("Login")
                         }
-                    ) { Text("Login") }
+                    }
 
                     TextButton(
                         modifier = Modifier.align(Alignment.End),
+                        enabled = !isLoading,
                         onClick = onRegisterClick
                     ) { Text("Create account") }
                 }
@@ -93,5 +108,3 @@ fun LoginScreen(
         }
     }
 }
-
-

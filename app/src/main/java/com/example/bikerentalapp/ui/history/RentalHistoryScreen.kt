@@ -15,17 +15,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
 import com.example.bikerentalapp.data.model.Rental
-import com.example.bikerentalapp.data.repository.RentalRepository
 import java.text.SimpleDateFormat
 import java.util.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.bikerentalapp.viewmodel.HistoryViewModel
 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RentalHistoryScreen(onBack: () -> Unit) {
-    val rentals = RentalRepository.rentalHistory
+    val vm: HistoryViewModel = viewModel()
+    val rentals by vm.rentals.collectAsState()
+
+    LaunchedEffect(Unit) {
+        vm.refresh()
+    }
 
     Scaffold(
         topBar = {
@@ -40,7 +49,6 @@ fun RentalHistoryScreen(onBack: () -> Unit) {
                     }
                 }
             )
-
         }
     ) { padding ->
 

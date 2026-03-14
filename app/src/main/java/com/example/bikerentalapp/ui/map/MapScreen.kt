@@ -18,6 +18,9 @@ import com.example.bikerentalapp.R
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.example.bikerentalapp.data.model.Rental
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -30,6 +33,15 @@ fun MapScreen(
     onOpenProfile: () -> Unit,
     onOpenActiveRental: () -> Unit
 ) {
+    // ✅ povuci podatke iz VM
+    val bikes by viewModel.bikes.collectAsState()
+    val parkings by viewModel.parkings.collectAsState()
+
+    // ✅ učitaj sa servera kad screen prvi put uđe
+    LaunchedEffect(Unit) {
+        viewModel.refresh()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -63,30 +75,40 @@ fun MapScreen(
                         setMultiTouchControls(true)
                         controller.setZoom(15.0)
                         controller.setCenter(GeoPoint(44.7866, 20.4489))
+                    }
+                },
+                update = { map ->
+                    val context = map.context
 
-                        // Parking first
-                        viewModel.parkings.forEach { parking ->
-                            Marker(this).apply {
-                                position = GeoPoint(parking.latitude, parking.longitude)
-                                title = "Parking ${parking.id}"
-                                icon = ContextCompat.getDrawable(context, R.drawable.parking2)
-                                overlays.add(this)
-                            }
-                        }
+                    // ✅ obriši stare markere (ostavi tile overlay)
+                    map.overlays.removeAll { it is Marker }
 
-                        // Bikes after (above)
-                        viewModel.bikes.forEach { bike ->
-                            Marker(this).apply {
-                                position = GeoPoint(bike.latitude, bike.longitude)
-                                title = "Bike ${bike.id}\n${bike.type}\n${bike.pricePerHour} RSD/h"
-                                icon = ContextCompat.getDrawable(context, R.drawable.bike)
-                                setOnMarkerClickListener { _, _ ->
-                                    onBikeSelected(bike.id); true
-                                }
-                                overlays.add(this)
-                            }
+                    // ✅ parkings
+                    parkings.forEach { parking ->
+                        Marker(map).apply {
+                            position = GeoPoint(parking.latitude, parking.longitude)
+                            title = "Parking ${parking.id}"
+                            icon = ContextCompat.getDrawable(context, R.drawable.parking2)
+                            map.overlays.add(this)
                         }
                     }
+
+                    // ✅ bikes
+                    bikes.forEach { bike ->
+                        Marker(map).apply {
+                            position = GeoPoint(bike.latitude, bike.longitude)
+                            title = "Bike ${bike.id}\n${bike.type}\n${bike.pricePerHour} RSD/h"
+                            icon = ContextCompat.getDrawable(context, R.drawable.bike)
+                            setOnMarkerClickListener { _, _ ->
+                                onBikeSelected(bike.id)
+                                true
+                            }
+                            map.overlays.add(this)
+                        }
+                    }
+
+                    // ✅ nateraj da se iscrta ponovo
+                    map.invalidate()
                 }
             )
 

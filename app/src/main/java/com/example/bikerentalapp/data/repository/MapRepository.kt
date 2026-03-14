@@ -1,6 +1,5 @@
 package com.example.bikerentalapp.data.repository
 
-import com.example.bikerentalapp.data.model.Bike
 import com.example.bikerentalapp.data.model.Parking
 
 object MapRepository {

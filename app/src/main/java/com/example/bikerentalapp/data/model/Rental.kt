@@ -7,5 +7,7 @@ data class Rental(
     val pricePerHour: Double,
     var imageUri: String? = null,
     var returnedParkingId: String? = null,
-    var totalPrice: Double? = null
+    var totalPrice: Double? = null,
+    var rentalId: String? = null
 )
+

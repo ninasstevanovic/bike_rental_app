@@ -1,5 +1,6 @@
 package com.example.bikerentalapp.ui.report
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.launch
@@ -23,8 +24,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.example.bikerentalapp.data.model.ProblemReport
-import com.example.bikerentalapp.data.repository.ProblemRepository
 import com.example.bikerentalapp.ui.components.CustomSnackbar
 import com.example.bikerentalapp.utils.saveBitmapToCache
 import kotlinx.coroutines.launch
@@ -41,6 +40,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TopAppBar
+import com.example.bikerentalapp.data.remote.ApiClient
+import com.example.bikerentalapp.data.remote.ProblemReq
+import com.example.bikerentalapp.data.remote.Session
+import com.example.bikerentalapp.utils.uriToBase64
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,22 +122,43 @@ fun ReportProblemScreen(
                 onClick = {
                     keyboard?.hide()
 
-                    ProblemRepository.add(
-                        ProblemReport(
-                            id = "PR-${System.currentTimeMillis()}",
-                            bikeId = bikeId,
-                            description = description.trim(),
-                            imageUri = imageUri
-                        )
-                    )
-
                     scope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = "Success: Problem submitted",
-                            duration = SnackbarDuration.Short
-                        )
-                        onSubmitted()
+                        try {
+                            val base64 = imageUri?.let { uriToBase64(context, Uri.parse(it)) }
+
+                            ApiClient.api.reportProblem(
+                                Session.authHeader(),
+                                ProblemReq(
+                                    bikeId = bikeId,
+                                    description = description.trim(),
+                                    photoBase64 = base64
+                                )
+                            )
+
+                            snackbarHostState.showSnackbar("Success: Problem submitted")
+                            onSubmitted()
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            snackbarHostState.showSnackbar("Error: ${e.message ?: "Cannot submit"}")
+                        }
                     }
+
+//                    ProblemRepository.add(
+//                        ProblemReport(
+//                            id = "PR-${System.currentTimeMillis()}",
+//                            bikeId = bikeId,
+//                            description = description.trim(),
+//                            imageUri = imageUri
+//                        )
+//                    )
+//
+//                    scope.launch {
+//                        snackbarHostState.showSnackbar(
+//                            message = "Success: Problem submitted",
+//                            duration = SnackbarDuration.Short
+//                        )
+//                        onSubmitted()
+//                    }
                 }
             ) { Text("Submit") }
         }

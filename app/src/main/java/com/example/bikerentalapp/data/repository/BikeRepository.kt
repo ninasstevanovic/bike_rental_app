@@ -4,8 +4,6 @@ import com.example.bikerentalapp.data.model.Bike
 
 object BikeRepository {
 
-    // in-memory lista (ti je već imaš negde — samo je prebaci ovde)
-//    private val bikes = mutableListOf<Bike>()
     val bikes = mutableListOf(
         Bike("BIKE-001", 44.7866, 20.4489, 120.0, "City bike"),
         Bike("B2", 44.7875, 20.4501, 150.0, "Electric bike")

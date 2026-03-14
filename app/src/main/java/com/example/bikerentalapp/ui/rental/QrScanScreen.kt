@@ -18,12 +18,14 @@ import com.example.bikerentalapp.viewmodel.RentalViewModel
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import com.example.bikerentalapp.viewmodel.MapViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QrScanScreen(
     expectedBikeId: String,
     rentalViewModel: RentalViewModel,
+    mapViewModel: MapViewModel,
     onRentalStarted: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -53,19 +55,23 @@ fun QrScanScreen(
                 scanned.isNullOrBlank() -> status = "Error: QR not detected. Try again."
                 scanned != expectedBikeId -> status = "Error: Wrong QR (scanned $scanned)"
                 else -> {
-                    val ok = rentalViewModel.startRentalFromQr(scanned)
-                    if (ok) {
+                    isProcessing = true
+
+                    rentalViewModel.startRentalFromQr(scanned) { ok, err ->
                         scope.launch {
-                            snackbarHostState.showSnackbar(
-                                message = "Success: Rental started",
-                                duration = SnackbarDuration.Short
-                            )
+                            isProcessing = false
+
+                            if (ok) {
+                                mapViewModel.refresh() // ✅ ovde
+                                snackbarHostState.showSnackbar("Success: Rental started")
+                                onRentalStarted()
+                            } else {
+                                status = "Error: ${err ?: "Cannot start rental"}"
+                            }
                         }
-                        onRentalStarted()
-                    } else {
-                        status = rentalViewModel.startError.value ?: "Error: Cannot start rental."
                     }
                 }
+
             }
         }
     }

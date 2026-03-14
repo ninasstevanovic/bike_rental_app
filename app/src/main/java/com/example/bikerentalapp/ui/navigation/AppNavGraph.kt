@@ -58,8 +58,8 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
             MapScreen(
                 viewModel = mapViewModel,
                 activeRental = rentalViewModel.activeRental.collectAsState().value,
-                onBikeSelected = {
-                    bikeId -> navController.navigate("bikeDetails/$bikeId")
+                onBikeSelected = { bikeId ->
+                    navController.navigate("bikeDetails/$bikeId")
                 },
                 onOpenHistory = {
                     navController.navigate("history")
@@ -89,6 +89,7 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
             QrScanScreen(
                 expectedBikeId = expectedId,
                 rentalViewModel = rentalViewModel,
+                mapViewModel = mapViewModel,
                 onRentalStarted = { navController.navigate("activeRental") },
                 onBack = { navController.popBackStack() }
             )
@@ -103,7 +104,8 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                     navController.navigate("reportProblem/$bikeId")
                 },
                 onBackToMap = {
-                    navController.popBackStack("map", false) },
+                    navController.popBackStack("map", false)
+                },
                 onViewParkingOnMap = {
                     navController.popBackStack("map", false)
                 }
@@ -122,12 +124,17 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
 
         composable("profile") {
             ProfileScreen(
+                authViewModel = authViewModel,
                 onBack = { navController.popBackStack() },
-                onFinish = {
-                    navController.popBackStack("map", false)
+                onLogoutToLogin = {
+                    navController.navigate("login") {
+                        popUpTo(0) { inclusive = true }
+                    }
                 }
             )
         }
+
+
 
         composable("reportProblem/{bikeId}") { backStack ->
             val bikeId = backStack.arguments?.getString("bikeId")!!

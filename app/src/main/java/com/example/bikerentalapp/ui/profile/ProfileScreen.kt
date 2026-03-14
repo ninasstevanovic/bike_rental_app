@@ -10,49 +10,79 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.example.bikerentalapp.data.repository.LocalRepository
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bikerentalapp.ui.components.CustomSnackbar
+import com.example.bikerentalapp.viewmodel.AuthViewModel
+import com.example.bikerentalapp.viewmodel.ProfileViewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
+    authViewModel: AuthViewModel,
     onBack: () -> Unit,
-    onFinish: () -> Unit
+    onLogoutToLogin: () -> Unit
 ) {
-    val user = LocalRepository.loggedUser ?: return
+    val vm: ProfileViewModel = viewModel()
 
-    var firstName by remember { mutableStateOf(user.firstName) }
-    var lastName by remember { mutableStateOf(user.lastName) }
-    var phone by remember { mutableStateOf(user.phone) }
-    var email by remember { mutableStateOf(user.email) }
-    var password by remember { mutableStateOf(user.password) }
+    val profile by vm.profile.collectAsState()
+    val isLoading by vm.isLoading.collectAsState()
+    val error by vm.error.collectAsState()
+
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
 
-    val isDirty = firstName != user.firstName ||
-            lastName != user.lastName ||
-            phone != user.phone ||
-            email != user.email ||
-            password != user.password
-
-    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) { vm.load() }
+
+    // popuni polja kad profil stigne (jednom po username)
+    LaunchedEffect(profile?.username) {
+        profile?.let {
+            firstName = it.firstName
+            lastName = it.lastName
+            phone = it.phone
+            email = it.email
+            newPassword = ""
+        }
+    }
+
+    val isDirty = profile?.let {
+        firstName != it.firstName ||
+                lastName != it.lastName ||
+                phone != it.phone ||
+                email != it.email ||
+                newPassword.isNotBlank()
+    } ?: false
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("My profile") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = !isLoading) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
+                },
+                actions = {
+                    TextButton(
+                        enabled = !isLoading,
+                        onClick = {
+                            authViewModel.logout()
+                            onLogoutToLogin()
+                        }
+                    ) { Text("Logout") }
                 }
             )
         },
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState, snackbar = { CustomSnackbar(it) })
-        }
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState, snackbar = { CustomSnackbar(it) }) }
     ) { padding ->
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -63,52 +93,45 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                ElevatedCard {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = firstName,
-                            onValueChange = { firstName = it },
-                            label = { Text("First name") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = lastName,
-                            onValueChange = { lastName = it },
-                            label = { Text("Last name") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = phone,
-                            onValueChange = { phone = it },
-                            label = { Text("Phone") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            label = { Text("Email") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("Password") },
-                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                TextButton(onClick = { showPassword = !showPassword }) {
-                                    Text(if (showPassword) "Hide" else "Show")
+                if (isLoading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+
+            item {
+                error?.let { msg ->
+                    ElevatedCard { Text(msg, modifier = Modifier.padding(16.dp)) }
+                }
+            }
+
+            item {
+                profile?.let { p ->
+                    ElevatedCard {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Username: ${p.username}", style = MaterialTheme.typography.titleMedium)
+
+                            OutlinedTextField(firstName, { firstName = it }, label = { Text("First name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+
+                            OutlinedTextField(
+                                value = newPassword,
+                                onValueChange = { newPassword = it },
+                                label = { Text("New password (optional)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    TextButton(onClick = { showPassword = !showPassword }) {
+                                        Text(if (showPassword) "Hide" else "Show")
+                                    }
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -116,29 +139,17 @@ fun ProfileScreen(
             item {
                 Button(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = isDirty,
+                    enabled = isDirty && !isLoading && profile != null,
                     onClick = {
-                        user.firstName = firstName
-                        user.lastName = lastName
-                        user.phone = phone
-                        user.email = email
-                        user.password = password
-
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                "Success: Changes saved",
-                                duration = SnackbarDuration.Short
-                            )
-                            onFinish()
+                        vm.save(firstName, lastName, phone, email, newPassword) { ok, err ->
+                            scope.launch {
+                                if (ok) snackbarHostState.showSnackbar("Success: Changes saved")
+                                else snackbarHostState.showSnackbar("Error: ${err ?: "Cannot save"}")
+                            }
                         }
                     }
-                ) {
-                    Text("Save changes")
-                }
+                ) { Text("Save changes") }
             }
         }
     }
 }
-
-
-

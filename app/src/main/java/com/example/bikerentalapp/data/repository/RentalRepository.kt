@@ -5,7 +5,6 @@ import com.example.bikerentalapp.data.model.Rental
 object RentalRepository {
 
     var activeRental: Rental? = null
-//    val rentalHistory = mutableListOf<Rental>()
 val rentalHistory = mutableListOf(
     Rental(
         bikeId = "B001",

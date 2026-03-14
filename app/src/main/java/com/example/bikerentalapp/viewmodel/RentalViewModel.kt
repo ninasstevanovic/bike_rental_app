@@ -1,11 +1,17 @@
 package com.example.bikerentalapp.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bikerentalapp.data.model.Parking
 import com.example.bikerentalapp.data.model.Rental
-import com.example.bikerentalapp.data.repository.BikeRepository
-import com.example.bikerentalapp.data.repository.RentalRepository
+import com.example.bikerentalapp.data.remote.ApiClient
+import com.example.bikerentalapp.data.remote.EndRentalReq
+import com.example.bikerentalapp.data.remote.Session
+import com.example.bikerentalapp.data.remote.StartRentalReq
+import com.example.bikerentalapp.data.remote.toRental
+import com.example.bikerentalapp.utils.uriToBase64
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,70 +33,63 @@ class RentalViewModel : ViewModel() {
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    fun startRentalFromQr(bikeId: String): Boolean {
+    fun startRentalFromQr(bikeId: String, onResult: (Boolean, String?) -> Unit) {
         _startError.value = null
 
-        val bike = BikeRepository.getBikeById(bikeId)
-        if (bike == null) {
-            _startError.value = "Bicikl sa ID=$bikeId ne postoji."
-            return false
-        }
-
-        if (!bike.isAvailable) { // ili bike.status != AVAILABLE
-            _startError.value = "Bicikl nije dostupan za iznajmljivanje."
-            return false
-        }
-
-        val rental = Rental(
-            bikeId = bikeId,
-            startTime = System.currentTimeMillis(),
-            pricePerHour = bike.pricePerHour
-        )
-
-        RentalRepository.startRental(rental)
-        BikeRepository.markInUse(bikeId)
-
-        _activeRental.value = rental
         viewModelScope.launch {
-            _events.send(UiEvent.Message("Rental started successfully (Bike: $bikeId)"))
+            try {
+                val dto = ApiClient.api.startRental(
+                    Session.authHeader(),
+                    StartRentalReq(
+                        bikeId = bikeId
+                    )
+                )
+
+                _activeRental.value = dto.toRental().copy(rentalId = dto.id)
+
+                _events.send(UiEvent.Message("Rental started successfully (Bike: $bikeId)"))
+                onResult(true, null)
+            } catch (e: Exception) {
+                e.printStackTrace()
+                val msg = e.message ?: "Cannot start rental."
+                _startError.value = msg
+                onResult(false, msg)
+            }
         }
-        return true;
     }
 
-    fun endRental(returnedParking: Parking, photoUri: String?) : Boolean {
-        val rental = _activeRental.value ?: run {
-            _startError.value = "Nema aktivnog iznajmljivanja."
-            return false
-        }
-
-        if (photoUri.isNullOrBlank()) {
-            _startError.value = "Moraš da slikaš bicikl pri vraćanju."
-            return false
-        }
-
-        val end = System.currentTimeMillis()
-        val durationMs = end - rental.startTime
-        val hours = durationMs / 3600000.0
-        val total = hours * rental.pricePerHour
-
-        rental.endTime = end
-        rental.imageUri = photoUri
-        rental.returnedParkingId = returnedParking.id
-        rental.totalPrice = total
-
-        RentalRepository.endRental(rental)
-
-        BikeRepository.returnBikeToParking(
-            bikeId = rental.bikeId,
-            parkingLat = returnedParking.latitude,
-            parkingLon = returnedParking.longitude
-        )
-
-        _activeRental.value = null
+    fun endRental(
+        returnedParking: Parking,
+        photoUri: String,
+        context: Context,
+        onResult: (Boolean) -> Unit
+    ) {
         viewModelScope.launch {
-            _events.send(UiEvent.Message("Rental finished successfully"))
+            try {
+                val rental = _activeRental.value ?: run { onResult(false); return@launch }
+                val rentalId = rental.rentalId ?: run { onResult(false); return@launch }
+
+                val base64 = uriToBase64(context, Uri.parse(photoUri))
+                val offset = 0.00003
+                ApiClient.api.endRental(
+                    Session.authHeader(),
+                    EndRentalReq(
+                        rentalId = rentalId,
+                        parkingId = returnedParking.id,
+                        parkingLat = returnedParking.latitude + offset,
+                        parkingLon = returnedParking.longitude + offset,
+                        returnPhotoBase64 = base64
+                    )
+                )
+
+                _activeRental.value = null
+                _events.send(UiEvent.Message("Rental finished successfully"))
+                onResult(true)
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false)
+            }
         }
-        return true
     }
 
 

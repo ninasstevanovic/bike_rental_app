@@ -28,17 +28,27 @@ fun ActiveRentalScreen(
     onViewParkingOnMap: (String) -> Unit
 ) {
     val rental by viewModel.activeRental.collectAsState()
+
+    // ✅ parkings sada dolaze iz StateFlow
+    val parkings by mapViewModel.parkings.collectAsState()
+
     var elapsedTime by remember { mutableStateOf(0L) }
     var imageUri by remember { mutableStateOf<String?>(null) }
-    val parkings = mapViewModel.parkings
 
-    var selectedParking by remember { mutableStateOf<Parking?>(parkings.firstOrNull()) }
+    // ✅ selectedParking mora da se resetuje kad stignu parkings
+    var selectedParking by remember { mutableStateOf<Parking?>(null) }
+    LaunchedEffect(parkings) {
+        if (selectedParking == null) {
+            selectedParking = parkings.firstOrNull()
+        }
+    }
+
     var dropdownExpanded by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-
     val context = LocalContext.current
+
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
@@ -59,18 +69,16 @@ fun ActiveRentalScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Active rental") },
-                actions = {
-                    TextButton(onClick = onBackToMap) { Text("Map") }
-                }
+                actions = { TextButton(onClick = onBackToMap) { Text("Map") } }
             )
         },
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState, snackbar = { CustomSnackbar(it) })
         }
     ) { padding ->
-        rental?.let {
+        rental?.let { r ->
             val hours = elapsedTime / 3_600_000.0
-            val price = hours * it.pricePerHour
+            val price = hours * r.pricePerHour
 
             Column(
                 modifier = Modifier
@@ -82,7 +90,7 @@ fun ActiveRentalScreen(
             ) {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Bike: ${it.bikeId}", style = MaterialTheme.typography.titleLarge)
+                        Text("Bike: ${r.bikeId}", style = MaterialTheme.typography.titleLarge)
                         Text("Time: ${elapsedTime / 1000} sec")
                         Text("Price: ${"%.2f".format(price)} RSD")
                     }
@@ -93,9 +101,13 @@ fun ActiveRentalScreen(
                         Text("Return to parking", style = MaterialTheme.typography.titleMedium)
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { dropdownExpanded = true }) {
+                            OutlinedButton(
+                                onClick = { dropdownExpanded = true },
+                                enabled = parkings.isNotEmpty()
+                            ) {
                                 Text(selectedParking?.id ?: "Select parking")
                             }
+
                             TextButton(
                                 enabled = selectedParking != null,
                                 onClick = { onViewParkingOnMap(selectedParking!!.id) }
@@ -128,32 +140,33 @@ fun ActiveRentalScreen(
 
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = { onReportProblem(it.bikeId) }
+                    onClick = { onReportProblem(r.bikeId) }
                 ) { Text("Report a problem") }
 
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = imageUri != null && selectedParking != null,
                     onClick = {
-                        val ok = viewModel.endRental(selectedParking!!, imageUri)
-                        scope.launch {
-                            if (ok) {
-                                snackbarHostState.showSnackbar(
-                                    message = "Success: Rental finished",
-                                    duration = SnackbarDuration.Short
-                                )
-                                onFinish()
-                            } else {
-                                snackbarHostState.showSnackbar(
-                                    message = "Error: Cannot finish rental",
-                                    duration = SnackbarDuration.Short
-                                )
+                        // ✅ endRental mora ići async (network + base64)
+                        viewModel.endRental(
+                            returnedParking = selectedParking!!,
+                            photoUri = imageUri!!,
+                            context = context,
+                            onResult = { ok ->
+                                scope.launch {
+                                    if (ok) {
+                                        mapViewModel.refresh()
+                                        snackbarHostState.showSnackbar("Success: Rental finished")
+                                        onFinish()
+                                    } else {
+                                        snackbarHostState.showSnackbar("Error: Cannot finish rental")
+                                    }
+                                }
                             }
-                        }
+                        )
                     }
                 ) { Text("Finish rental") }
             }
         }
     }
 }
-
